@@ -239,7 +239,7 @@ with tab2:
                 df_final = df_final.sort_values(by="Peringkat").reset_index(drop=True)
 
                 format_dict = {col: "{:.4f}" for col in kriteria + ["Skor Akhir AHP"]}
-                                st.dataframe(df_final.style.format(format_dict), use_container_width=True)
+                st.dataframe(df_final.style.format(format_dict), use_container_width=True)
 
                 best_supplier = df_final.iloc[0]["Nama Supplier"]
                 best_score = df_final.iloc[0]["Skor Akhir AHP"]
