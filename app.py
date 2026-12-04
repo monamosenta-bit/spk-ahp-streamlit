@@ -1,3 +1,4 @@
+import io
 import streamlit as st
 import numpy as np
 import pandas as pd
@@ -34,6 +35,17 @@ def hitung_ahp(matrix):
 
     return norm_matrix, weights, weighted_sum, lambda_max, ci, ri, cr
 
+# Fungsi Membuat File Excel Multi-Sheet
+def buat_laporan_excel(df_mat_k, df_norm_k, df_konsistensi, df_final):
+    buffer = io.BytesIO()
+    with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+        df_final.to_excel(writer, sheet_name="Peringkat Supplier", index=False)
+        df_mat_k.to_excel(writer, sheet_name="Matriks Kriteria")
+        df_norm_k.to_excel(writer, sheet_name="Bobot Kriteria")
+        df_konsistensi.to_excel(writer, sheet_name="Uji Konsistensi", index=False)
+    buffer.seek(0)
+    return buffer.getvalue()
+
 # Skala Perbandingan Saaty
 SAATY_OPTIONS = {
     "1 - Sama penting": 1.0,
@@ -69,6 +81,9 @@ tab1, tab2 = st.tabs([
 ])
 
 weights_k = None
+df_mat_k = None
+df_norm_k = None
+df_konsistensi = None
 
 # ==========================================
 # TAB 1: PEMBOBOTAN KRITERIA (KOSONG AWAL)
@@ -129,6 +144,12 @@ with tab1:
         m3.metric("Random Index (RI)", f"{ri_k:.2f}")
         m4.metric("Consistency Ratio (CR)", f"{cr_k:.4f}")
 
+        status_konsisten = "KONSISTEN (Valid)" if cr_k <= 0.10 else "TIDAK KONSISTEN (Revisi)"
+        df_konsistensi = pd.DataFrame({
+            "Parameter": ["Lambda Max", "Consistency Index (CI)", "Random Index (RI)", "Consistency Ratio (CR)", "Status"],
+            "Nilai": [round(lmax_k, 4), round(ci_k, 4), round(ri_k, 2), round(cr_k, 4), status_konsisten]
+        })
+
         if cr_k <= 0.10:
             st.success(f"✅ **KONSISTEN** (CR = {cr_k:.4f} ≤ 0.10). Bobot kriteria valid digunakan.")
         else:
@@ -146,7 +167,7 @@ with tab2:
         supplier_input = st.text_input(
             "Daftar Nama Supplier (pisahkan dengan koma)",
             value="",
-            placeholder="Contoh: Supplier A, Supplier B, Supplier C"
+            placeholder="Contoh: PT Sehat Bersama, PT Medis Mas, PT Seluruh Dunia"
         )
         suppliers = [s.strip() for s in supplier_input.split(",") if s.strip()]
         n_s = len(suppliers)
@@ -215,11 +236,6 @@ with tab2:
                 df_final.insert(0, "Nama Supplier", suppliers)
                 df_final["Skor Akhir AHP"] = final_scores
                 df_final["Peringkat"] = df_final["Skor Akhir AHP"].rank(ascending=False, method="min").astype(int)
-                df_final = df_final.sort_values(by="Peringkat")
+                df_final = df_final.sort_values(by="Peringkat").reset_index(drop=True)
 
                 format_dict = {col: "{:.4f}" for col in kriteria + ["Skor Akhir AHP"]}
-                st.dataframe(df_final.style.format(format_dict), use_container_width=True)
-
-                best_supplier = df_final.iloc[0]["Nama Supplier"]
-                best_score = df_final.iloc[0]["Skor Akhir AHP"]
-                st.success(f"Rekomendasi Supplier Terbaik: **{best_supplier}** dengan skor akhir **{best_score:.4f}**.")
