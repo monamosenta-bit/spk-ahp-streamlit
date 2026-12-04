@@ -239,3 +239,38 @@ with tab2:
                 df_final = df_final.sort_values(by="Peringkat").reset_index(drop=True)
 
                 format_dict = {col: "{:.4f}" for col in kriteria + ["Skor Akhir AHP"]}
+                                st.dataframe(df_final.style.format(format_dict), use_container_width=True)
+
+                best_supplier = df_final.iloc[0]["Nama Supplier"]
+                best_score = df_final.iloc[0]["Skor Akhir AHP"]
+                st.success(f"Rekomendasi Supplier Terbaik: **{best_supplier}** dengan skor akhir **{best_score:.4f}**.")
+
+                # Visualisasi Grafik Batang
+                st.markdown("#### 📊 Grafik Perbandingan Skor Akhir Supplier")
+                chart_data = df_final.set_index("Nama Supplier")[["Skor Akhir AHP"]]
+                st.bar_chart(chart_data)
+
+                # Tombol Unduh Laporan
+                st.markdown("#### 📥 Unduh Laporan Hasil Keputusan")
+                dl_col1, dl_col2 = st.columns(2)
+
+                with dl_col1:
+                    csv_data = df_final.to_csv(index=False).encode("utf-8")
+                    st.download_button(
+                        label="📄 Unduh Tabel Peringkat (CSV)",
+                        data=csv_data,
+                        file_name="laporan_peringkat_supplier_ahp.csv",
+                        mime="text/csv",
+                        use_container_width=True
+                    )
+
+                with dl_col2:
+                    excel_data = buat_laporan_excel(df_mat_k, df_norm_k, df_konsistensi, df_final)
+                    st.download_button(
+                        label="📊 Unduh Laporan Lengkap (Excel .xlsx)",
+                        data=excel_data,
+                        file_name="laporan_lengkap_spk_ahp.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        use_container_width=True
+                    )
+
