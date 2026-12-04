@@ -2,122 +2,224 @@ import streamlit as st
 import numpy as np
 import pandas as pd
 
-st.set_page_config(page_title="SPK Metode AHP", layout="wide")
+# Konfigurasi Halaman
+st.set_page_config(
+    page_title="SPK Pemilihan Supplier - Metode AHP",
+    page_icon="🏥",
+    layout="wide"
+)
 
-st.title("📊 Sistem Pendukung Keputusan (SPK) - Metode AHP")
-st.write("Aplikasi pembobotan kriteria dan perankingan alternatif berbasis web.")
+# Tabel Random Index (RI) Oakridge Laboratory (Tabel 5 di Paper)
+RI_DICT = {
+    1: 0.00, 2: 0.00, 3: 0.58, 4: 0.90, 5: 1.12,
+    6: 1.24, 7: 1.32, 8: 1.41, 9: 1.45, 10: 1.49
+}
 
-# Tabel Random Index (RI) standar Saaty untuk n = 1 s.d. 10
-RI_DICT = {1: 0.00, 2: 0.00, 3: 0.58, 4: 0.90, 5: 1.12, 6: 1.24, 7: 1.32, 8: 1.41, 9: 1.45, 10: 1.49}
-
+# Fungsi Perhitungan Inti AHP
 def hitung_ahp(matrix):
     n = matrix.shape[0]
-    # Normalisasi matriks
     col_sum = np.sum(matrix, axis=0)
     norm_matrix = matrix / col_sum
-    # Bobot prioritas (rata-rata baris)
     weights = np.mean(norm_matrix, axis=1)
-    
-    # Hitung Lambda Max & Consistency Ratio (CR)
     weighted_sum = np.dot(matrix, weights)
-    lambda_max = np.mean(weighted_sum / weights)
-    ci = (lambda_max - n) / (n - 1) if n > 1 else 0
-    ri = RI_DICT.get(n, 1.49)
-    cr = ci / ri if ri > 0 else 0
-    
-    return weights, cr, lambda_max
+    consistency_vector = weighted_sum / weights
+    lambda_max = np.mean(consistency_vector)
 
-# --- SIDEBAR: KONFIGURASI ---
-st.sidebar.header("1. Pengaturan Data")
-kriteria_input = st.sidebar.text_area(
-    "Masukkan Kriteria (pisahkan dengan koma)", 
-    "Harga, Kualitas, Fitur, Garansi"
+    if n > 2:
+        ci = (lambda_max - n) / (n - 1)
+        ri = RI_DICT.get(n, 1.49)
+        cr = ci / ri if ri != 0 else 0.0
+    else:
+        ci, ri, cr = 0.0, 0.0, 0.0
+
+    return norm_matrix, weights, weighted_sum, lambda_max, ci, ri, cr
+
+# Skala Perbandingan Saaty
+SAATY_OPTIONS = {
+    "1 - Sama penting": 1.0,
+    "2 - Mendekati sedikit lebih penting": 2.0,
+    "3 - Sedikit lebih penting": 3.0,
+    "4 - Mendekati lebih penting": 4.0,
+    "5 - Lebih penting": 5.0,
+    "6 - Mendekati sangat lebih penting": 6.0,
+    "7 - Sangat lebih penting": 7.0,
+    "8 - Mendekati mutlak lebih penting": 8.0,
+    "9 - Mutlak lebih penting": 9.0,
+    "1/2 (0.50) - Kebalikan skala 2": 1/2,
+    "1/3 (0.33) - Kebalikan skala 3": 1/3,
+    "1/4 (0.25) - Kebalikan skala 4": 1/4,
+    "1/5 (0.20) - Kebalikan skala 5": 1/5,
+    "1/6 (0.17) - Kebalikan skala 6": 1/6,
+    "1/7 (0.14) - Kebalikan skala 7": 1/7,
+    "1/8 (0.13) - Kebalikan skala 8": 1/8,
+    "1/9 (0.11) - Kebalikan skala 9": 1/9,
+}
+OPTION_KEYS = list(SAATY_OPTIONS.keys())
+
+# Header Aplikasi
+st.title("🏥 Sistem Pendukung Keputusan Pemilihan Supplier Klinik")
+st.markdown(
+    "Implementasi **Analytical Hierarchy Process (AHP)** berdasarkan studi kasus "
+    "*Klinik Medika Insani* (Khoirunnisa & Susanti, 2025)."
 )
-alternatif_input = st.sidebar.text_area(
-    "Masukkan Alternatif (pisahkan dengan koma)", 
-    "Produk A, Produk B, Produk C"
-)
 
-kriteria = [k.strip() for k in kriteria_input.split(",") if k.strip()]
-alternatif = [a.strip() for a in alternatif_input.split(",") if a.strip()]
+tab1, tab2 = st.tabs([
+    "1️⃣ Pembobotan Kriteria & Uji Konsistensi",
+    "2️⃣ Penilaian & Perangkingan Supplier"
+])
 
-if len(kriteria) < 2 or len(alternatif) < 2:
-    st.warning("Masukkan minimal 2 kriteria dan 2 alternatif di panel sebelah kiri.")
-    st.stop()
+weights_k = None
 
-# --- BAGIAN 1: PERBANDINGAN KRITERIA ---
-st.header("2. Perbandingan Berpasangan Antar Kriteria")
-st.info("Skala Saaty: 1 = Sama penting, 3 = Sedikit lebih penting, 5 = Lebih penting, 7 = Sangat lebih penting, 9 = Mutlak lebih penting.")
+# ==========================================
+# TAB 1: PEMBOBOTAN KRITERIA (KOSONG AWAL)
+# ==========================================
+with tab1:
+    st.subheader("Input Perbandingan Berpasangan Antar Kriteria")
+    st.write("Silakan pilih tingkat kepentingan relatif untuk setiap pasangan kriteria di bawah ini.")
 
-n_k = len(kriteria)
-matriks_k = np.ones((n_k, n_k))
+    kriteria = ["Harga", "Jarak Lokasi", "Waktu Pengiriman", "Kualitas"]
+    n_k = len(kriteria)
+    matrix_k = np.ones((n_k, n_k))
+    semua_kriteria_terisi = True
 
-cols = st.columns(2)
-idx = 0
-for i in range(n_k):
-    for j in range(i + 1, n_k):
-        with cols[idx % 2]:
-            pilihan = st.selectbox(
-                f"Bandingkan **{kriteria[i]}** vs **{kriteria[j]}**",
-                options=[
-                    f"{kriteria[i]} lebih penting (9)",
-                    f"{kriteria[i]} lebih penting (7)",
-                    f"{kriteria[i]} lebih penting (5)",
-                    f"{kriteria[i]} lebih penting (3)",
-                    "Sama penting (1)",
-                    f"{kriteria[j]} lebih penting (3)",
-                    f"{kriteria[j]} lebih penting (5)",
-                    f"{kriteria[j]} lebih penting (7)",
-                    f"{kriteria[j]} lebih penting (9)",
-                ],
-                index=4,
-                key=f"k_{i}_{j}"
-            )
-            nilai = int(pilihan.split("(")[1].replace(")", ""))
-            if pilihan.startswith(kriteria[i]):
-                matriks_k[i, j] = nilai
-                matriks_k[j, i] = 1 / nilai
-            elif pilihan.startswith(kriteria[j]):
-                matriks_k[i, j] = 1 / nilai
-                matriks_k[j, i] = nilai
-        idx += 1
+    cols = st.columns(2)
+    pair_idx = 0
+    for i in range(n_k):
+        for j in range(i + 1, n_k):
+            with cols[pair_idx % 2]:
+                label = f"**{kriteria[i]}** dibandingkan **{kriteria[j]}**"
+                pilihan = st.selectbox(
+                    label,
+                    OPTION_KEYS,
+                    index=None,
+                    placeholder="Pilih skala perbandingan...",
+                    key=f"k_{i}_{j}"
+                )
+                if pilihan is None:
+                    semua_kriteria_terisi = False
+                else:
+                    val = SAATY_OPTIONS[pilihan]
+                    matrix_k[i, j] = val
+                    matrix_k[j, i] = 1.0 / val
+            pair_idx += 1
 
-bobot_k, cr_k, lmax_k = hitung_ahp(matriks_k)
+    st.divider()
 
-st.subheader("Hasil Bobot & Konsistensi Kriteria")
-df_k = pd.DataFrame({"Kriteria": kriteria, "Bobot Prioritas": bobot_k})
-st.dataframe(df_k.style.format({"Bobot Prioritas": "{:.4f}"}), use_container_width=True)
+    if not semua_kriteria_terisi:
+        st.info("ℹ️ Lengkapi seluruh **6 perbandingan kriteria** di atas untuk menampilkan matriks normalisasi, bobot prioritas, dan nilai CR.")
+    else:
+        norm_k, weights_k, wsum_k, lmax_k, ci_k, ri_k, cr_k = hitung_ahp(matrix_k)
 
-if cr_k <= 0.1:
-    st.success(f"Matriks KONSISTEN (CR = {cr_k:.4f} ≤ 0.10)")
-else:
-    st.error(f"Matriks TIDAK KONSISTEN (CR = {cr_k:.4f} > 0.10). Silakan sesuaikan ulang perbandingan.")
+        col_res1, col_res2 = st.columns(2)
+        with col_res1:
+            st.markdown("#### Matriks Perbandingan Desimal")
+            df_mat_k = pd.DataFrame(matrix_k, index=kriteria, columns=kriteria)
+            st.dataframe(df_mat_k.style.format("{:.2f}"), use_container_width=True)
 
-# --- BAGIAN 2: PENILAIAN ALTERNATIF ---
-st.header("3. Penilaian Alternatif pada Setiap Kriteria")
-st.write("Masukkan skor penilaian masing-masing alternatif (misal skala 1 - 100):")
+        with col_res2:
+            st.markdown("#### Normalisasi & Vektor Bobot")
+            df_norm_k = pd.DataFrame(norm_k, index=kriteria, columns=kriteria)
+            df_norm_k["Bobot Prioritas"] = weights_k
+            st.dataframe(df_norm_k.style.format("{:.4f}"), use_container_width=True)
 
-skor_alt = np.zeros((len(alternatif), n_k))
-for j, k_nama in enumerate(kriteria):
-    st.markdown(f"**Kriteria: {k_nama}**")
-    alt_cols = st.columns(len(alternatif))
-    for i, a_nama in enumerate(alternatif):
-        with alt_cols[i]:
-            skor_alt[i, j] = st.number_input(
-                f"{a_nama}", min_value=1.0, max_value=100.0, value=75.0, key=f"alt_{i}_{j}"
-            )
+        st.markdown("#### Hasil Pengujian Konsistensi (CI & CR)")
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Lambda Max (λ max)", f"{lmax_k:.4f}")
+        m2.metric("Consistency Index (CI)", f"{ci_k:.4f}")
+        m3.metric("Random Index (RI)", f"{ri_k:.2f}")
+        m4.metric("Consistency Ratio (CR)", f"{cr_k:.4f}")
 
-# Normalisasi skor alternatif per kriteria & hitung skor akhir
-norm_skor_alt = skor_alt / np.sum(skor_alt, axis=0)
-skor_akhir = np.dot(norm_skor_alt, bobot_k)
+        if cr_k <= 0.10:
+            st.success(f"✅ **KONSISTEN** (CR = {cr_k:.4f} ≤ 0.10). Bobot kriteria valid digunakan.")
+        else:
+            st.error(f"❌ **TIDAK KONSISTEN** (CR = {cr_k:.4f} > 0.10). Silakan sesuaikan ulang perbandingan.")
 
-# --- BAGIAN 3: HASIL PERANKINGAN ---
-st.header("4. Hasil Akhir & Perankingan")
-df_hasil = pd.DataFrame({
-    "Alternatif": alternatif,
-    "Skor Akhir": skor_akhir
-}).sort_values(by="Skor Akhir", ascending=False).reset_index(drop=True)
-df_hasil["Ranking"] = df_hasil.index + 1
+# ==========================================
+# TAB 2: PERANGKINGAN SUPPLIER (KOSONG AWAL)
+# ==========================================
+with tab2:
+    st.subheader("Input Data & Perbandingan Alternatif Supplier")
 
-st.dataframe(df_hasil[["Ranking", "Alternatif", "Skor Akhir"]].style.format({"Skor Akhir": "{:.4f}"}), use_container_width=True)
-st.bar_chart(df_hasil.set_index("Alternatif")["Skor Akhir"])
+    if weights_k is None:
+        st.warning("⚠️ Selesaikan pengisian perbandingan kriteria pada **Tab 1** terlebih dahulu sebelum menilai supplier.")
+    else:
+        supplier_input = st.text_input(
+            "Daftar Nama Supplier (pisahkan dengan koma)",
+            value="",
+            placeholder="Contoh: Supplier A, Supplier B, Supplier C"
+        )
+        suppliers = [s.strip() for s in supplier_input.split(",") if s.strip()]
+        n_s = len(suppliers)
+
+        if n_s < 2:
+            st.info("ℹ️ Masukkan minimal **2 nama supplier** di atas untuk mulai membandingkan alternatif.")
+        else:
+            alt_weights_per_kriteria = np.zeros((n_s, n_k))
+            semua_supplier_terisi = True
+
+            for k_idx, k_name in enumerate(kriteria):
+                with st.expander(
+                    f"Perbandingan Supplier berdasarkan Kriteria: **{k_name}** (Bobot: {weights_k[k_idx]:.4f})",
+                    expanded=True
+                ):
+                    mat_s = np.ones((n_s, n_s))
+                    kriteria_ini_lengkap = True
+                    s_cols = st.columns(2)
+                    s_pair = 0
+
+                    for i in range(n_s):
+                        for j in range(i + 1, n_s):
+                            with s_cols[s_pair % 2]:
+                                pilihan_s = st.selectbox(
+                                    f"**{suppliers[i]}** vs **{suppliers[j]}** ({k_name})",
+                                    OPTION_KEYS,
+                                    index=None,
+                                    placeholder="Pilih skala perbandingan...",
+                                    key=f"s_{k_idx}_{i}_{j}"
+                                )
+                                if pilihan_s is None:
+                                    kriteria_ini_lengkap = False
+                                    semua_supplier_terisi = False
+                                else:
+                                    val_s = SAATY_OPTIONS[pilihan_s]
+                                    mat_s[i, j] = val_s
+                                    mat_s[j, i] = 1.0 / val_s
+                            s_pair += 1
+
+                    if kriteria_ini_lengkap:
+                        _, w_s, _, _, _, _, cr_s = hitung_ahp(mat_s)
+                        alt_weights_per_kriteria[:, k_idx] = w_s
+
+                        df_s_res = pd.DataFrame({
+                            "Supplier": suppliers,
+                            f"Bobot Lokal ({k_name})": w_s
+                        })
+                        st.dataframe(
+                            df_s_res.style.format({f"Bobot Lokal ({k_name})": "{:.4f}"}),
+                            use_container_width=True
+                        )
+                        if n_s > 2 and cr_s > 0.10:
+                            st.warning(f"⚠️ CR untuk kriteria {k_name} adalah {cr_s:.4f} (> 0.10).")
+                    else:
+                        st.caption("Lengkapi semua perbandingan pada kriteria ini untuk melihat bobot lokal.")
+
+            st.divider()
+            st.subheader("🏆 Hasil Akhir Rekomendasi Supplier Terbaik")
+
+            if not semua_supplier_terisi:
+                st.info("ℹ️ Lengkapi seluruh perbandingan supplier pada semua kriteria di atas untuk melihat peringkat akhir.")
+            else:
+                final_scores = np.dot(alt_weights_per_kriteria, weights_k)
+
+                df_final = pd.DataFrame(alt_weights_per_kriteria, columns=kriteria)
+                df_final.insert(0, "Nama Supplier", suppliers)
+                df_final["Skor Akhir AHP"] = final_scores
+                df_final["Peringkat"] = df_final["Skor Akhir AHP"].rank(ascending=False, method="min").astype(int)
+                df_final = df_final.sort_values(by="Peringkat")
+
+                format_dict = {col: "{:.4f}" for col in kriteria + ["Skor Akhir AHP"]}
+                st.dataframe(df_final.style.format(format_dict), use_container_width=True)
+
+                best_supplier = df_final.iloc[0]["Nama Supplier"]
+                best_score = df_final.iloc[0]["Skor Akhir AHP"]
+                st.success(f"Rekomendasi Supplier Terbaik: **{best_supplier}** dengan skor akhir **{best_score:.4f}**.")
